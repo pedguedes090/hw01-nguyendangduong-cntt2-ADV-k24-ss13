@@ -34,6 +34,25 @@ const send = (response, status, body) => {
   response.end(JSON.stringify(body));
 };
 
+// Đọc thân yêu cầu thành JSON. Không bao giờ ném lỗi ra ngoài:
+// - thân rỗng: {empty: true}
+// - JSON hỏng hoặc không phải object: {error}
+const readJsonBody = async (request) => {
+  let raw = '';
+  for await (const chunk of request) raw += chunk;
+  if (!raw.trim()) return {empty: true};
+  let value;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return {error: 'Thân yêu cầu phải là JSON hợp lệ'};
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return {error: 'Thân yêu cầu phải là một object JSON'};
+  }
+  return {value};
+};
+
 const sendStatic = (response, filePath, headOnly) => {
   const ext = extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
@@ -70,7 +89,7 @@ const serveFrontend = (request, response, pathname) => {
   return response.end('Not found');
 };
 
-createServer(async (request, response) => {
+const handleRequest = async (request, response) => {
   const url = new URL(request.url, 'http://localhost');
   if (request.method === 'GET' && url.pathname === '/api/health') {
     return send(response, 200, {ok: true});
@@ -102,8 +121,9 @@ createServer(async (request, response) => {
   }
 
   if (request.method === 'POST' && url.pathname === '/api/bookings') {
-    let raw = '';
-    for await (const chunk of request) raw += chunk;
+    const parsedBody = await readJsonBody(request);
+    if (parsedBody.empty) return send(response, 400, {error: 'Thân yêu cầu phải là JSON hợp lệ'});
+    if (parsedBody.error) return send(response, 400, {error: parsedBody.error});
     const {
       roomId,
       owner,
@@ -114,7 +134,7 @@ createServer(async (request, response) => {
       repeatWeekly = false,
       weeks,
       skipConflicts = false,
-    } = JSON.parse(raw);
+    } = parsedBody.value;
 
     const isValidDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date);
     if (!roomId || !owner || !title || !isValidDate || !startTime || !endTime || endTime <= startTime) {
@@ -188,13 +208,10 @@ createServer(async (request, response) => {
   const cancelMatch = url.pathname.match(/^\/api\/bookings\/(\d+)\/cancel$/);
   if ((request.method === 'PATCH' || request.method === 'POST') && cancelMatch) {
     const bookingId = Number(cancelMatch[1]);
-    let raw = '';
-    for await (const chunk of request) raw += chunk;
+    const parsedBody = await readJsonBody(request);
+    if (parsedBody.error) return send(response, 400, {error: parsedBody.error});
     let scope = 'single';
-    if (raw.trim()) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.scope === 'following') scope = 'following';
-    }
+    if (parsedBody.value?.scope === 'following') scope = 'following';
 
     const existing = db
       .prepare('SELECT id, status, series_id AS seriesId, date, start_time AS startTime FROM bookings WHERE id = ?')
@@ -236,4 +253,13 @@ createServer(async (request, response) => {
     }
   }
   return send(response, 404, {error: 'Không tìm thấy'});
+};
+
+// Lỗi bất ngờ trong một yêu cầu chỉ làm hỏng yêu cầu đó: trả 500 và giữ tiến trình sống.
+createServer((request, response) => {
+  handleRequest(request, response).catch((error) => {
+    console.error('Lỗi khi xử lý yêu cầu:', error);
+    if (response.headersSent) return response.end();
+    return send(response, 500, {error: 'Máy chủ gặp lỗi, vui lòng thử lại'});
+  });
 }).listen(port, () => console.log(`App listening on port ${port}`));
