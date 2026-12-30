@@ -1,0 +1,18 @@
+DAT | dữ liệu 0.1: thẻ Họp nhóm tuần còn
+DAT | dữ liệu 0.1: thẻ Demo cho khách còn
+DAT | dữ liệu 0.1: nội dung ngày 14/12/2026
+DAT | dữ liệu 0.1: nội dung ngày 15/12/2026
+DAT | thẻ đã bắt đầu ghi chú "Đã bắt đầu"
+DAT | thẻ đã bắt đầu không có nút Hủy lịch
+DAT | lịch tương lai hiện nút Hủy lịch
+DAT | sau khi huỷ: thẻ ghi Đã hủy
+DAT | sau khi huỷ: thẻ không còn nút Hủy lịch
+DAT | chuỗi tạo đúng 3 thẻ
+DAT | chuỗi: buổi 1 vẫn Đã đặt | [{"date":"01/01/2027 · 13:00–14:00","status":"Đã đặt"},{"date":"08/01/2027 · 13:00–14:00","status":"Đã hủy"},{"date":"15/01/2027 · 13:00–14:00","status":"Đã hủy"}]
+DAT | chuỗi: buổi 2 Đã hủy
+DAT | chuỗi: buổi 3 Đã hủy
+DAT | huỷ từ ngoài giao diện chạy được | id=8
+DAT | giao diện hiện đúng câu lỗi máy chủ | Lịch này đã huỷ trước đó
+DAT | sau lỗi: danh sách tải lại đúng trạng thái | Đã hủy
+
+TONG: 16/16 muc dat

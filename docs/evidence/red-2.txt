@@ -1,0 +1,45 @@
+
+> test
+> node --test
+
+✔ đặt được một lịch hợp lệ (342.6514ms)
+✔ giờ kết thúc không sau giờ bắt đầu thì bị từ chối (7.0969ms)
+✔ đặt chồng giờ cùng phòng bị từ chối (12.9953ms)
+✔ hai lịch liền kề đều được nhận (14.3282ms)
+✔ chuỗi lặp trùng một tuần thì báo ngày trùng, chưa lưu gì (16.1143ms)
+✔ đặt lặp 3 tuần tạo đúng 3 buổi cách nhau 7 ngày (8.4114ms)
+✔ hủy lịch chỉ đổi trạng thái, không xóa dòng (19.3387ms)
+✔ hủy lịch không tồn tại trả 404 (2.7193ms)
+✔ tiêu chí 1: huỷ lịch chưa bắt đầu thì nhận, dòng vẫn còn với trạng thái cancelled (369.6179ms)
+✔ tiêu chí 2: huỷ lịch đã bắt đầu thì bị từ chối, lịch vẫn booked (18.9066ms)
+✔ tiêu chí 4: lịch bắt đầu sau lúc chạy vài phút vẫn huỷ được (20.2885ms)
+✖ tiêu chí 3: huỷ lần hai thì bị từ chối, dòng vẫn cancelled và không nhân đôi (18.0585ms)
+✔ tiêu chí 7: huỷ không xoá dòng, số dòng trong sổ không giảm (21.4228ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 12
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 752.8238
+
+✖ failing tests:
+
+test at tests\cancel-rules.test.js:63:1
+✖ tiêu chí 3: huỷ lần hai thì bị từ chối, dòng vẫn cancelled và không nhân đôi (18.0585ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 409
+  
+      at TestContext.<anonymous> (file:///C:/Users/dun/Downloads/baitapvenha/ss12/hw01-nguyendangduong-cntt2-ADV-k24-ss12/tests/cancel-rules.test.js:68:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1208:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

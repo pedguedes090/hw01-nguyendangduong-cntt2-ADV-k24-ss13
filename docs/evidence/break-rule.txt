@@ -1,0 +1,35 @@
+# Thử phá test: cố ý bỏ từng luật từ chối trong `server/index.js`, chạy `npm test`, rồi `git checkout -- server/index.js` (không commit phần hỏng).
+
+## Lần 1: xoá dòng `if (hasStarted(existing)) return send(response, 409, ...)`
+
+```
+npm test
+✖ tiêu chí 2: huỷ lịch đã bắt đầu thì bị từ chối, lịch vẫn booked (31.9994ms)
+✖ tiêu chí 5: huỷ chuỗi từ buổi đã bắt đầu thì bị từ chối, cả ba buổi vẫn booked (54.6492ms)
+ℹ tests 15
+ℹ pass 13
+ℹ fail 2
+✖ tiêu chí 2: huỷ lịch đã bắt đầu thì bị từ chối, lịch vẫn booked (31.9994ms)
+```
+
+## Lần 2: xoá dòng `if (existing.status !== 'booked') return send(response, 409, ...)`
+
+```
+npm test
+✖ tiêu chí 3: huỷ lần hai thì bị từ chối, dòng vẫn cancelled và không nhân đôi (22.8704ms)
+ℹ tests 15
+ℹ pass 14
+ℹ fail 1
+✖ tiêu chí 3: huỷ lần hai thì bị từ chối, dòng vẫn cancelled và không nhân đôi (22.8704ms)
+```
+
+## Sau khi khôi phục
+
+```
+git checkout -- server/index.js
+npm test
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+git status --short   # không in gì
+```
