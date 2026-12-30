@@ -63,5 +63,14 @@ export async function startTestServer(extraEnv = {}) {
     rmSync(tempDir, {recursive: true, force: true});
   };
 
-  return {api, book, listBookings, stop};
+  // Gửi nguyên văn thân yêu cầu (cần khi test thân JSON hỏng).
+  const raw = async (path, method, body) => {
+    const response = await fetch(`${baseUrl}${path}`, {method, headers: {'content-type': 'application/json'}, body});
+    const text = await response.text();
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch { parsed = text; }
+    return {status: response.status, body: parsed};
+  };
+
+  return {api, book, listBookings, raw, baseUrl, stop};
 }
