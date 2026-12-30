@@ -1,10 +1,10 @@
-import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, statSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {extname, join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {generateWeeklyDates} from '../src/date.js';
 import {db} from './db.js';
+import {readJsonBody} from './http-body.js';
+import {cancelBooking, createBooking} from './bookings-service.js';
 
 const distDir = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
 const port = Number(process.env.PORT) || 5191;
@@ -26,31 +26,9 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-// Một lịch đã bắt đầu khi ngày và giờ bắt đầu đã tới, so với giờ của máy chủ.
-const hasStarted = (booking, now = new Date()) => new Date(`${booking.date}T${booking.startTime}:00`) <= now;
-
 const send = (response, status, body) => {
   response.writeHead(status, {'content-type': 'application/json; charset=utf-8'});
   response.end(JSON.stringify(body));
-};
-
-// Đọc thân yêu cầu thành JSON. Không bao giờ ném lỗi ra ngoài:
-// - thân rỗng: {empty: true}
-// - JSON hỏng hoặc không phải object: {error}
-const readJsonBody = async (request) => {
-  let raw = '';
-  for await (const chunk of request) raw += chunk;
-  if (!raw.trim()) return {empty: true};
-  let value;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return {error: 'Thân yêu cầu phải là JSON hợp lệ'};
-  }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return {error: 'Thân yêu cầu phải là một object JSON'};
-  }
-  return {value};
 };
 
 const sendStatic = (response, filePath, headOnly) => {
@@ -124,123 +102,21 @@ const handleRequest = async (request, response) => {
     const parsedBody = await readJsonBody(request);
     if (parsedBody.empty) return send(response, 400, {error: 'Thân yêu cầu phải là JSON hợp lệ'});
     if (parsedBody.error) return send(response, 400, {error: parsedBody.error});
-    const {
-      roomId,
-      owner,
-      title,
-      date,
-      startTime,
-      endTime,
-      repeatWeekly = false,
-      weeks,
-      skipConflicts = false,
-    } = parsedBody.value;
 
-    const isValidDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date);
-    if (!roomId || !owner || !title || !isValidDate || !startTime || !endTime || endTime <= startTime) {
-      return send(response, 400, {error: 'Thông tin chưa hợp lệ'});
-    }
-
-    const clashStmt = db.prepare(
-      "SELECT id FROM bookings WHERE room_id = ? AND date = ? AND status = 'booked' AND start_time < ? AND end_time > ?",
-    );
-
-    if (!repeatWeekly) {
-      const clash = clashStmt.get(roomId, date, endTime, startTime);
-      if (clash) return send(response, 409, {error: 'Phòng đã có người đặt trong giờ này'});
-      db.prepare("INSERT INTO bookings (room_id, owner, title, date, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?, 'booked')").run(
-        roomId, owner, title, date, startTime, endTime,
-      );
-      return send(response, 201, {ok: true});
-    }
-
-    if (!Number.isInteger(weeks) || weeks < 2 || weeks > 12) {
-      return send(response, 400, {error: 'Số tuần lặp phải là số nguyên từ 2 đến 12'});
-    }
-
-    const candidateDates = generateWeeklyDates(date, weeks);
-    const conflictDates = [];
-    const availableDates = [];
-    for (const candidateDate of candidateDates) {
-      if (clashStmt.get(roomId, candidateDate, endTime, startTime)) {
-        conflictDates.push(candidateDate);
-      } else {
-        availableDates.push(candidateDate);
-      }
-    }
-
-    if (availableDates.length === 0) {
-      return send(response, 409, {error: 'Tất cả các tuần được chọn đều đã có lịch đặt'});
-    }
-
-    if (conflictDates.length > 0 && !skipConflicts) {
-      return send(response, 409, {
-        error: 'Một số tuần đã có lịch đặt',
-        partialConflict: true,
-        conflictDates,
-        availableDates,
-      });
-    }
-
-    const seriesId = randomUUID();
-    const insertStmt = db.prepare(
-      "INSERT INTO bookings (room_id, owner, title, date, start_time, end_time, status, series_id) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?)",
-    );
-    db.exec('BEGIN');
-    try {
-      for (const availableDate of availableDates) {
-        insertStmt.run(roomId, owner, title, availableDate, startTime, endTime, seriesId);
-      }
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-
-    return send(response, 201, {
-      ok: true,
-      createdCount: availableDates.length,
-      seriesId,
-      dates: availableDates,
-    });
+    const result = createBooking(db, parsedBody.value);
+    return send(response, result.status, result.body);
   }
 
   const cancelMatch = url.pathname.match(/^\/api\/bookings\/(\d+)\/cancel$/);
   if ((request.method === 'PATCH' || request.method === 'POST') && cancelMatch) {
-    const bookingId = Number(cancelMatch[1]);
     const parsedBody = await readJsonBody(request);
     if (parsedBody.error) return send(response, 400, {error: parsedBody.error});
-    let scope = 'single';
-    if (parsedBody.value?.scope === 'following') scope = 'following';
 
-    const existing = db
-      .prepare('SELECT id, status, series_id AS seriesId, date, start_time AS startTime FROM bookings WHERE id = ?')
-      .get(bookingId);
-    if (!existing) return send(response, 404, {error: 'Không tìm thấy lịch đặt'});
-    if (existing.status !== 'booked') return send(response, 409, {error: 'Lịch này đã huỷ trước đó'});
-    if (hasStarted(existing)) return send(response, 409, {error: 'Lịch đã bắt đầu, không huỷ được'});
-
-    let cancelledIds = [];
-    if (scope === 'following' && existing.seriesId) {
-      cancelledIds = db
-        .prepare("SELECT id FROM bookings WHERE series_id = ? AND date >= ? AND status = 'booked' ORDER BY date ASC, id ASC")
-        .all(existing.seriesId, existing.date)
-        .map((row) => row.id);
-      if (cancelledIds.length > 0) {
-        db.prepare("UPDATE bookings SET status = 'cancelled' WHERE series_id = ? AND date >= ? AND status = 'booked'").run(
-          existing.seriesId,
-          existing.date,
-        );
-      }
-    } else {
-      if (existing.status === 'booked') {
-        db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").run(bookingId);
-        cancelledIds = [bookingId];
-      }
-    }
-
-    return send(response, 200, {ok: true, id: bookingId, status: 'cancelled', cancelledIds});
+    const scope = parsedBody.value?.scope === 'following' ? 'following' : 'single';
+    const result = cancelBooking(db, Number(cancelMatch[1]), scope);
+    return send(response, result.status, result.body);
   }
+
   if (url.pathname.startsWith('/api/')) {
     return send(response, 404, {error: 'Không tìm thấy'});
   }
